@@ -18,6 +18,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libmpv-dev libgtk-3-dev libsecret-1-dev clang cmake ninja-build pkg-config
+      - name: Resolve packages
+        run: mise exec -- flutter pub get
       - name: Quality gates
         run: mise run check
       - name: Task checklist
@@ -43,7 +45,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: jdx/mise-action@v2
       - name: Accept Android SDK licenses
-        run: mise exec -- flutter doctor --android-licenses
+        run: yes | mise exec -- flutter doctor --android-licenses
       - name: Build Android APKs
         run: mise run package:android
 
@@ -51,10 +53,16 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Add Git Unix tools to PATH
+      - name: Install mise
         shell: pwsh
-        run: Add-Content -Path $env:GITHUB_PATH -Value "C:\Program Files\Git\usr\bin"
-      - uses: jdx/mise-action@v2
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP "mise.zip"
+          Invoke-WebRequest -Uri "https://github.com/jdx/mise/releases/download/v2026.12.10/mise-v2026.12.10-windows-x64.zip" -OutFile $zip
+          Expand-Archive -Path $zip -DestinationPath $env:RUNNER_TEMP -Force
+          Add-Content -Path $env:GITHUB_PATH -Value (Join-Path $env:RUNNER_TEMP "mise\bin")
+          Add-Content -Path $env:GITHUB_ENV -Value "MISE_TRUSTED_CONFIG_PATHS=$env:GITHUB_WORKSPACE"
+          Add-Content -Path $env:GITHUB_ENV -Value "MISE_YES=1"
+      - run: mise install
       - run: mise exec -- flutter pub get
       - run: mise exec -- flutter build windows --debug
 
