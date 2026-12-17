@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ -f pubspec.yaml ]] && command -v mise >/dev/null 2>&1; then
+  mise run check:fast
+fi
+
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks protect --staged --redact
+fi

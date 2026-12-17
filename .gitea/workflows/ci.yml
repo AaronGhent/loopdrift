@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: linux
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v2
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libmpv-dev libgtk-3-dev clang cmake ninja-build pkg-config
+      - name: Quality gates
+        run: mise run check
+      - name: Task checklist
+        run: bash tool/tasks-status.sh
+      - name: Secret scan
+        run: |
+          if command -v gitleaks >/dev/null 2>&1; then
+            gitleaks detect --source . --redact --no-banner
+          else
+            echo "gitleaks is not installed on this runner"
+          fi
+      - name: Linux debug build
+        run: |
+          rm -rf build/linux
+          env PATH=/usr/bin:/usr/local/bin:$PATH CC=/usr/bin/clang CXX=/usr/bin/clang++ mise exec -- flutter test integration_test/stream_playback_test.dart -d linux
+
+  android:
+    runs-on: linux
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v2
+      - run: mise run package:android
+
+  windows:
+    runs-on: windows
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v2
+      - run: mise exec -- flutter pub get
+      - run: mise exec -- flutter build windows --debug
+
+  macos:
+    runs-on: macos
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v2
+      - run: mise exec -- flutter pub get
+      - run: mise exec -- flutter build macos --debug
+      - run: mise exec -- flutter build ios --debug --no-codesign

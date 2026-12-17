@@ -1,0 +1,79 @@
+[tools]
+flutter = "3.50.3"
+java = "temurin-21"
+ffmpeg = "7"
+
+[env]
+FLUTTER_SUPPRESS_ANALYTICS = "true"
+
+[tasks.setup]
+description = "Enable tracked hooks and install Dart dependencies when the app exists."
+run = "git config core.hooksPath .githooks && if [ -f pubspec.yaml ]; then flutter pub get; fi"
+
+[tasks.format]
+description = "Check Dart formatting."
+run = "dart format --output=none --set-exit-if-changed lib test tool"
+
+[tasks.analyze]
+description = "Run the Dart analyzer with warnings and infos as errors."
+run = "flutter analyze --fatal-infos --fatal-warnings"
+
+[tasks.test]
+description = "Run the Flutter and Dart tests."
+run = "flutter test"
+
+[tasks."test:coverage"]
+description = "Run tests and write coverage/lcov.info."
+run = "flutter test --coverage && bash tool/coverage-summary.sh"
+
+[tasks."test:integration"]
+description = "Run the Linux integration test with a real media_kit window."
+run = "flutter test integration_test -d linux"
+
+[tasks.lint]
+description = "Run repository checks that do not need a built app."
+run = "bash tool/check-shell.sh && bash tool/check-no-telemetry.sh && bash tool/check-lut-assets.sh"
+
+[tasks.check]
+description = "Run every quality gate."
+run = "mise run format && mise run analyze && mise run test && mise run lint"
+
+[tasks."check:fast"]
+description = "Run the fast checks used by the pre-commit hook."
+run = "dart format --output=none --set-exit-if-changed lib test && flutter analyze --fatal-infos --fatal-warnings && bash tool/check-no-telemetry.sh"
+
+[tasks.tasks]
+description = "Print task counts and validate the checkbox format."
+run = "bash tool/tasks-status.sh"
+
+[tasks."build:linux"]
+description = "Build the Linux debug bundle with the system clang toolchain."
+run = "env PATH=/usr/bin:/usr/local/bin:$PATH CC=/usr/bin/clang CXX=/usr/bin/clang++ flutter build linux --debug"
+
+[tasks."deploy:android"]
+description = "Build a debug-signed release APK and install it on the connected Android TV."
+run = "bash tool/deploy-local.sh"
+
+[tasks."package:linux"]
+description = "Build a local Linux release bundle and tar.gz package."
+run = "bash tool/package-linux.sh"
+
+[tasks."package:android"]
+description = "Build release APKs for armeabi-v7a, arm64-v8a, and x86_64. Uses android/key.properties when present, otherwise the debug key."
+run = "bash tool/package-android.sh"
+
+[tasks."transcode:1080p"]
+description = "Make a 1920x1080 H.264 playback copy of a file or directory."
+run = "bash tool/transcode-1080p.sh"
+
+[tasks."blend:lut"]
+description = "Blend a .cube LUT toward identity by an intensity from 0 to 1."
+run = "dart run tool/blend_lut.dart"
+
+[tasks."render:crossfade"]
+description = "Pre-render a 1080p crossfade between two clips with FFmpeg xfade."
+run = "bash tool/render-crossfade.sh"
+
+[tasks.ci]
+description = "Run the CI gate."
+run = "mise run check"

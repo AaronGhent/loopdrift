@@ -1,0 +1,64 @@
+# Build output
+build/
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+coverage/
+
+# Platform local files
+android/local.properties
+android/.gradle/
+android/app/debug/
+android/app/profile/
+android/app/release/
+ios/Pods/
+ios/.symlinks/
+ios/Flutter/Flutter.framework
+ios/Flutter/Flutter.podspec
+macos/Pods/
+macos/.symlinks/
+macos/Flutter/ephemeral/
+linux/flutter/ephemeral/
+windows/flutter/ephemeral/
+
+# IDE
+.idea/
+*.iml
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Local media and fixtures
+media/
+fixtures/
+*.local.mp4
+*.local.mkv
+
+# Generated LUT cache
+lut-cache/
+
+# Secrets and local config
+.env
+.env.*
+*.keystore
+*.jks
+key.properties
+*.pem
+*.p12
+*.pfx
+
+# Logs
+*.log
+
+# Local test media
+/resources/
+
+# Local packages
+/dist/

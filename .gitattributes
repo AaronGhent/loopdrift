@@ -1,0 +1,42 @@
+* text=auto eol=lf
+
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.ttf binary
+*.otf binary
+*.mp4 binary
+*.m4v binary
+*.mkv binary
+*.webm binary
+*.mov binary
+*.avi binary
+*.wmv binary
+*.flv binary
+*.mpg binary
+*.mpeg binary
+*.m2ts binary
+*.mts binary
+*.ts binary
+*.ogv binary
+*.3gp binary
+*.vob binary
+*.divx binary
+*.asf binary
+*.rmvb binary
+*.rm binary
+*.f4v binary
+*.so binary
+*.dll binary
+*.dylib binary
+*.a binary
+*.framework binary
+*.xcframework binary
+
+*.cube text eol=lf
