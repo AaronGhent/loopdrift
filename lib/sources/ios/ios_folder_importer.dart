@@ -61,7 +61,11 @@ class IosFolderImporter {
       if (batch.length >= batchSize) await flush();
     }
     if (batch.isNotEmpty) await flush();
-    await repository.deleteStaleClips(sourceId: sourceId, scanToken: token);
+    final existing = await repository.sourceById(sourceId);
+    final hadClips = (existing?.clipCount ?? 0) > 0;
+    if (!(imported == 0 && hadClips)) {
+      await repository.deleteStaleClips(sourceId: sourceId, scanToken: token);
+    }
     await repository.finishScan(sourceId: sourceId, scanToken: token);
     return imported;
   }

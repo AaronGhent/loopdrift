@@ -6,10 +6,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../data/database_provider.dart';
+import '../../data/library_position_store.dart';
 import '../../luts/lut_service.dart';
 import '../../playback/queue/queue_builder.dart';
 import '../../playback/repeat/repeat_controller.dart';
-import '../../playback/resume/resume_policy.dart';
 import '../../playback/session/playback_session.dart';
 import '../player/lut_sheet.dart';
 
@@ -56,20 +56,12 @@ class _NativeCrossfadeScreenState extends ConsumerState<NativeCrossfadeScreen> {
   );
   bool get _hdrClip => widget.clips.any((clip) => clip.isHdr);
   MethodChannel? _channel;
+  PlaybackSession? _session;
   Timer? _holdTimer;
   final Set<int> _readySlots = {};
   final Map<int, Duration> _durations = {};
-  final Map<int, int> _slotClip = {};
-  final Map<int, int> _clipStartMs = {};
+  final Map<int, int> _slotStartMs = {};
   final Map<int, Duration> _positions = {};
-  int _lastSavedMs = 0;
-  late final int _start = widget.initialIndex < 0
-      ? 0
-      : (widget.initialIndex >= widget.clips.length
-            ? widget.clips.length - 1
-            : widget.initialIndex);
-  late int _nextClip = (_start + 2) % widget.clips.length;
-  late int _shownCount = widget.clips.length < 2 ? widget.clips.length : 2;
   int _active = 0;
   bool _running = false;
   bool _waitingForReady = false;
@@ -89,21 +81,54 @@ class _NativeCrossfadeScreenState extends ConsumerState<NativeCrossfadeScreen> {
     }
   }
 
+  int get _initialIndex {
+    if (widget.initialIndex < 0) return 0;
+    if (widget.initialIndex >= widget.clips.length) {
+      return widget.clips.length - 1;
+    }
+    return widget.initialIndex;
+  }
+
   void _onPlatformViewCreated(int id) {
     final channel = MethodChannel('loopdrift/crossfade_$id');
     _channel = channel;
+    final session = PlaybackSession(
+      store:
+          widget.positionStore ??
+          LibraryPositionStore(ref.read(libraryRepositoryProvider)),
+    );
+    _session = session;
     channel.setMethodCallHandler(_handle);
     unawaited(_restoreLut());
-    unawaited(
-      _prepare(0, _start, visible: true, preloadOnly: false, resume: true),
+    unawaited(_start(session));
+  }
+
+  Future<void> _start(PlaybackSession session) async {
+    await session.startExternal(
+      clips: widget.clips,
+      mode: widget.queueMode,
+      firstClipId: widget.clips[_initialIndex].key,
+      repeatCount: widget.repeatCount,
     );
-    unawaited(
-      _prepare(
-        1,
-        (_start + 1) % widget.clips.length,
-        visible: false,
-        preloadOnly: true,
-      ),
+    if (!mounted) return;
+    final first = session.currentClip;
+    if (first == null) return;
+    await _prepare(
+      0,
+      first,
+      visible: true,
+      preloadOnly: false,
+      startPositionMs: session.position.inMilliseconds,
+    );
+    final next = session.peekNextClip(allowRefill: widget.loop);
+    if (next == null) return;
+    final startMs = await session.startPositionFor(next);
+    await _prepare(
+      1,
+      next,
+      visible: false,
+      preloadOnly: true,
+      startPositionMs: startMs,
     );
   }
 
@@ -158,31 +183,15 @@ class _NativeCrossfadeScreenState extends ConsumerState<NativeCrossfadeScreen> {
     }
   }
 
-  Future<int> _startPositionFor(PlaybackClip clip) async {
-    final store = widget.positionStore;
-    if (store == null || !clip.savePosition || clip.isLive) return 0;
-    final saved = await store.positionFor(clip.key);
-    final decision = ResumePolicy.decide(
-      positionMs: saved?.positionMs ?? 0,
-      durationMs: saved?.durationMs ?? 0,
-      isLive: clip.isLive,
-      firstPlay: true,
-    );
-    return decision == ResumeDecision.resume ? saved?.positionMs ?? 0 : 0;
-  }
-
   Future<void> _prepare(
     int slot,
-    int clipIndex, {
+    PlaybackClip clip, {
     required bool visible,
     required bool preloadOnly,
-    bool resume = false,
+    required int startPositionMs,
   }) async {
     _readySlots.remove(slot);
-    final clip = widget.clips[clipIndex];
-    final startPositionMs = resume ? await _startPositionFor(clip) : 0;
-    _slotClip[slot] = clipIndex;
-    _clipStartMs[clipIndex] = startPositionMs;
+    _slotStartMs[slot] = startPositionMs;
     _positions[slot] = Duration(milliseconds: startPositionMs);
     await _channel?.invokeMethod('prepare', {
       'index': slot,
@@ -192,22 +201,6 @@ class _NativeCrossfadeScreenState extends ConsumerState<NativeCrossfadeScreen> {
       'preloadOnly': preloadOnly,
       'startPositionMs': startPositionMs,
     });
-  }
-
-  Future<void> _saveActivePosition({bool force = false}) async {
-    final store = widget.positionStore;
-    final clipIndex = _slotClip[_active];
-    if (store == null || clipIndex == null) return;
-    final clip = widget.clips[clipIndex];
-    if (!clip.savePosition || clip.isLive) return;
-    final positionMs = _positions[_active]?.inMilliseconds ?? 0;
-    if (!force && positionMs - _lastSavedMs < 5000) return;
-    _lastSavedMs = positionMs;
-    await store.savePosition(
-      clipKey: clip.key,
-      positionMs: positionMs,
-      durationMs: _durations[_active]?.inMilliseconds ?? 0,
-    );
   }
 
   Future<void> _handle(MethodCall call) async {
@@ -235,29 +228,35 @@ class _NativeCrossfadeScreenState extends ConsumerState<NativeCrossfadeScreen> {
       case 'metrics':
         final args = call.arguments as Map<Object?, Object?>?;
         _active = (args?['to'] as num?)?.toInt() ?? (1 - _active);
-        _shownCount++;
-        _lastSavedMs = _positions[_active]?.inMilliseconds ?? 0;
         if (mounted) {
           setState(() {
             _metrics = args;
             _status = 'Playing';
           });
         }
-        unawaited(
-          _saveQueueSnapshot(
-            (_nextClip - 1 + widget.clips.length) % widget.clips.length,
-          ),
+        final session = _session;
+        if (session == null) return;
+        await session.advanceExternal(
+          positionMs: _positions[_active]?.inMilliseconds ?? 0,
+          durationMs: _durations[_active]?.inMilliseconds ?? 0,
+          allowRefill: widget.loop,
         );
-        if (!widget.loop && _shownCount >= widget.clips.length) {
+        final next = session.peekNextClip(allowRefill: widget.loop);
+        if (next == null) {
           if (mounted) setState(() => _status = 'Done');
           return;
         }
         final standby = 1 - _active;
-        final clipIndex = _nextClip;
-        _nextClip = (_nextClip + 1) % widget.clips.length;
         _waitingForReady = true;
         if (mounted) setState(() => _status = 'Preloading');
-        await _prepare(standby, clipIndex, visible: false, preloadOnly: true);
+        final startMs = await session.startPositionFor(next);
+        await _prepare(
+          standby,
+          next,
+          visible: false,
+          preloadOnly: true,
+          startPositionMs: startMs,
+        );
       case 'position':
         final args = call.arguments as Map<Object?, Object?>?;
         final slot = (args?['index'] as num?)?.toInt();
@@ -269,7 +268,12 @@ class _NativeCrossfadeScreenState extends ConsumerState<NativeCrossfadeScreen> {
         if (durationMs > 0) {
           _durations[slot] = Duration(milliseconds: durationMs);
         }
-        unawaited(_saveActivePosition());
+        unawaited(
+          _session?.updatePosition(
+            _positions[slot]!,
+            duration: _durations[slot],
+          ),
+        );
       case 'error':
         final args = call.arguments as Map<Object?, Object?>?;
         final index = (args?['index'] as num?)?.toInt();
@@ -280,35 +284,30 @@ class _NativeCrossfadeScreenState extends ConsumerState<NativeCrossfadeScreen> {
         }
         if (index != null && index == 1 - _active) {
           final standby = index;
-          final clipIndex = _nextClip;
-          _nextClip = (_nextClip + 1) % widget.clips.length;
+          final session = _session;
+          final next = session?.peekNextClip(allowRefill: widget.loop);
+          if (session == null || next == null) return;
           _waitingForReady = true;
-          await _prepare(standby, clipIndex, visible: false, preloadOnly: true);
+          final startMs = await session.startPositionFor(next);
+          await _prepare(
+            standby,
+            next,
+            visible: false,
+            preloadOnly: true,
+            startPositionMs: startMs,
+          );
         }
     }
-  }
-
-  Future<void> _saveQueueSnapshot(int currentIndex) async {
-    final store = widget.positionStore;
-    if (store == null) return;
-    await store.saveQueueSnapshot(
-      clipKeys: [for (final clip in widget.clips) clip.key],
-      currentIndex: currentIndex,
-      mode: widget.queueMode,
-      repeatCount: widget.repeatCount,
-    );
   }
 
   void _scheduleCrossfade(int to, {Duration? holdOverride}) {
     _holdTimer?.cancel();
     final activeDuration = _durations[_active] ?? Duration.zero;
-    final activeClip = _slotClip[_active];
-    final startMs = activeClip == null ? 0 : _clipStartMs[activeClip] ?? 0;
-    final plays =
-        widget.repeatCount == RepeatController.infinite ||
-            widget.repeatCount < 1
+    final startMs = _slotStartMs[_active] ?? 0;
+    final repeatCount = _session?.repeatCount ?? widget.repeatCount;
+    final plays = repeatCount == RepeatController.infinite || repeatCount < 1
         ? 1
-        : widget.repeatCount;
+        : repeatCount;
     var hold =
         holdOverride ??
         (activeDuration > Duration.zero
@@ -332,7 +331,7 @@ class _NativeCrossfadeScreenState extends ConsumerState<NativeCrossfadeScreen> {
   @override
   void dispose() {
     _holdTimer?.cancel();
-    unawaited(_saveActivePosition(force: true));
+    unawaited(_session?.saveOnExit());
     final channel = _channel;
     if (channel != null) {
       channel.setMethodCallHandler(null);

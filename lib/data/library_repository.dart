@@ -15,14 +15,14 @@ class ClipDraft {
     this.sizeBytes = 0,
     this.mtimeMs = 0,
     this.durationMs = 0,
-    this.width = 0,
-    this.height = 0,
+    this.width,
+    this.height,
     this.videoCodec,
     this.bitDepth,
     this.transfer,
     this.primaries,
     this.frameRate,
-    this.isHdr = false,
+    this.isHdr,
   });
 
   final String key;
@@ -33,14 +33,14 @@ class ClipDraft {
   final int sizeBytes;
   final int mtimeMs;
   final int durationMs;
-  final int width;
-  final int height;
+  final int? width;
+  final int? height;
   final String? videoCodec;
   final int? bitDepth;
   final String? transfer;
   final String? primaries;
   final double? frameRate;
-  final bool isHdr;
+  final bool? isHdr;
 
   ClipEntriesCompanion toCompanion({
     required int sourceId,
@@ -56,14 +56,14 @@ class ClipDraft {
       sizeBytes: Value(sizeBytes),
       mtimeMs: Value(mtimeMs),
       durationMs: Value(durationMs),
-      width: Value(width),
-      height: Value(height),
-      videoCodec: Value(videoCodec),
-      bitDepth: Value(bitDepth),
-      transfer: Value(transfer),
-      primaries: Value(primaries),
-      frameRate: Value(frameRate),
-      isHdr: Value(isHdr),
+      width: width == null ? const Value.absent() : Value(width!),
+      height: height == null ? const Value.absent() : Value(height!),
+      videoCodec: videoCodec == null ? const Value.absent() : Value(videoCodec),
+      bitDepth: bitDepth == null ? const Value.absent() : Value(bitDepth),
+      transfer: transfer == null ? const Value.absent() : Value(transfer),
+      primaries: primaries == null ? const Value.absent() : Value(primaries),
+      frameRate: frameRate == null ? const Value.absent() : Value(frameRate),
+      isHdr: isHdr == null ? const Value.absent() : Value(isHdr!),
       lastSeenScan: Value(scanToken),
     );
   }

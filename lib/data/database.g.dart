@@ -3684,6 +3684,14 @@ abstract class _$LoopdriftDatabase extends GeneratedDatabase {
   late final $LutEntriesTable lutEntries = $LutEntriesTable(this);
   late final $BroadcastDestinationEntriesTable broadcastDestinationEntries =
       $BroadcastDestinationEntriesTable(this);
+  late final Index clipEntriesSourceRelPathIdx = Index(
+    'clip_entries_source_rel_path_idx',
+    'CREATE INDEX clip_entries_source_rel_path_idx ON clip_entries (source_id, rel_path)',
+  );
+  late final Index clipEntriesSourceLastSeenIdx = Index(
+    'clip_entries_source_last_seen_idx',
+    'CREATE INDEX clip_entries_source_last_seen_idx ON clip_entries (source_id, last_seen_scan)',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -3697,6 +3705,8 @@ abstract class _$LoopdriftDatabase extends GeneratedDatabase {
     queueSnapshots,
     lutEntries,
     broadcastDestinationEntries,
+    clipEntriesSourceRelPathIdx,
+    clipEntriesSourceLastSeenIdx,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([

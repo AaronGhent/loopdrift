@@ -2,6 +2,8 @@ import 'dart:collection';
 
 import 'package:flutter/foundation.dart';
 
+import 'redactor.dart';
+
 class RuntimeLog {
   RuntimeLog({this.maxLines = 500});
 
@@ -19,7 +21,7 @@ class RuntimeLog {
 
   void add(String message) {
     final stamp = DateTime.now().toUtc().toIso8601String();
-    _lines.addLast('$stamp $message');
+    _lines.addLast('$stamp ${Redactor.redact(message)}');
     while (_lines.length > maxLines) {
       _lines.removeFirst();
     }

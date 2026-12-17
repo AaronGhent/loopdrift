@@ -14,6 +14,14 @@ class SourceEntries extends Table {
   IntColumn get clipCount => integer().withDefault(const Constant(0))();
 }
 
+@TableIndex(
+  name: 'clip_entries_source_rel_path_idx',
+  columns: {#sourceId, #relPath},
+)
+@TableIndex(
+  name: 'clip_entries_source_last_seen_idx',
+  columns: {#sourceId, #lastSeenScan},
+)
 class ClipEntries extends Table {
   IntColumn get id => integer().autoIncrement()();
   IntColumn get sourceId =>
@@ -123,10 +131,22 @@ class LoopdriftDatabase extends _$LoopdriftDatabase {
   LoopdriftDatabase.memory() : super(NativeDatabase.memory());
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
+    onUpgrade: (m, from, to) async {
+      if (from < 2) {
+        await customStatement(
+          'CREATE INDEX IF NOT EXISTS clip_entries_source_rel_path_idx '
+          'ON clip_entries (source_id, rel_path)',
+        );
+        await customStatement(
+          'CREATE INDEX IF NOT EXISTS clip_entries_source_last_seen_idx '
+          'ON clip_entries (source_id, last_seen_scan)',
+        );
+      }
+    },
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');
     },

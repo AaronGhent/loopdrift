@@ -113,6 +113,7 @@ class _DesktopCrossfadeScreenState extends ConsumerState<DesktopCrossfadeScreen>
   String? _error;
   bool _chromeVisible = true;
   bool _fullScreen = false;
+  final FocusNode _keyboardFocus = FocusNode(debugLabel: 'player');
   double _volume = 100;
   bool _muted = false;
   double _lastVolume = 100;
@@ -129,6 +130,9 @@ class _DesktopCrossfadeScreenState extends ConsumerState<DesktopCrossfadeScreen>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _keyboardFocus.requestFocus();
+    });
     _fade = AnimationController(vsync: this, duration: widget.fadeDuration);
     _fade.addListener(_onFadeTick);
     _clipsByKey = {for (final clip in widget.clips) clip.key: clip};
@@ -833,6 +837,7 @@ class _DesktopCrossfadeScreenState extends ConsumerState<DesktopCrossfadeScreen>
     _fade.dispose();
     _blend.dispose();
     _position.dispose();
+    _keyboardFocus.dispose();
     super.dispose();
   }
 
@@ -859,51 +864,52 @@ class _DesktopCrossfadeScreenState extends ConsumerState<DesktopCrossfadeScreen>
         : _duration.inMilliseconds.toDouble();
     final showChrome = _chromeVisible;
 
-    return Focus(
-      autofocus: widget.kiosk,
-      onKeyEvent: (node, event) {
-        if (event is KeyDownEvent &&
-            event.logicalKey == LogicalKeyboardKey.escape) {
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): () {
           Navigator.of(context).maybePop();
-          return KeyEventResult.handled;
-        }
-        if (event is KeyDownEvent &&
-            event.logicalKey == LogicalKeyboardKey.keyF &&
-            !widget.kiosk) {
-          unawaited(_toggleFullScreen());
-          return KeyEventResult.handled;
-        }
-        return KeyEventResult.ignored;
+        },
+        const SingleActivator(LogicalKeyboardKey.keyF): () {
+          if (!widget.kiosk) unawaited(_toggleFullScreen());
+        },
+        const SingleActivator(LogicalKeyboardKey.space): () {
+          unawaited(_togglePlayPause());
+        },
+        const SingleActivator(LogicalKeyboardKey.keyK): () {
+          unawaited(_togglePlayPause());
+        },
+        const SingleActivator(LogicalKeyboardKey.arrowLeft): () {
+          _seekBy(const Duration(seconds: -10));
+        },
+        const SingleActivator(LogicalKeyboardKey.arrowRight): () {
+          _seekBy(const Duration(seconds: 10));
+        },
+        const SingleActivator(LogicalKeyboardKey.arrowUp): () {
+          _nudgeVolume(5);
+        },
+        const SingleActivator(LogicalKeyboardKey.arrowDown): () {
+          _nudgeVolume(-5);
+        },
+        const SingleActivator(LogicalKeyboardKey.keyM): () {
+          unawaited(_toggleMute());
+        },
       },
-      child: CallbackShortcuts(
-        bindings: {
-          const SingleActivator(LogicalKeyboardKey.escape): () {
+      child: Focus(
+        focusNode: _keyboardFocus,
+        autofocus: true,
+        onKeyEvent: (node, event) {
+          if (event is KeyDownEvent &&
+              event.logicalKey == LogicalKeyboardKey.escape) {
             Navigator.of(context).maybePop();
-          },
-          const SingleActivator(LogicalKeyboardKey.keyF): () {
-            if (!widget.kiosk) unawaited(_toggleFullScreen());
-          },
-          const SingleActivator(LogicalKeyboardKey.space): () {
-            unawaited(_togglePlayPause());
-          },
-          const SingleActivator(LogicalKeyboardKey.keyK): () {
-            unawaited(_togglePlayPause());
-          },
-          const SingleActivator(LogicalKeyboardKey.arrowLeft): () {
-            _seekBy(const Duration(seconds: -10));
-          },
-          const SingleActivator(LogicalKeyboardKey.arrowRight): () {
-            _seekBy(const Duration(seconds: 10));
-          },
-          const SingleActivator(LogicalKeyboardKey.arrowUp): () {
-            _nudgeVolume(5);
-          },
-          const SingleActivator(LogicalKeyboardKey.arrowDown): () {
-            _nudgeVolume(-5);
-          },
-          const SingleActivator(LogicalKeyboardKey.keyM): () {
-            unawaited(_toggleMute());
-          },
+            return KeyEventResult.handled;
+          }
+          if (event is KeyDownEvent &&
+              event.logicalKey == LogicalKeyboardKey.keyF &&
+              !widget.kiosk) {
+            unawaited(_toggleFullScreen());
+            return KeyEventResult.handled;
+          }
+          return KeyEventResult.ignored;
         },
         child: Scaffold(
           appBar: showChrome

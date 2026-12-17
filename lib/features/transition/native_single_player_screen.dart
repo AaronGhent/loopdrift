@@ -5,8 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/database_provider.dart';
+import '../../data/library_position_store.dart';
 import '../../luts/lut_service.dart';
-import '../../playback/resume/resume_policy.dart';
+import '../../playback/backend/native_single_backend.dart';
+import '../../playback/queue/queue_builder.dart';
 import '../../playback/session/playback_session.dart';
 import '../../sources/stream/stream_lifecycle.dart';
 import '../../sources/stream/stream_probe.dart';
@@ -39,6 +41,7 @@ class _NativeSinglePlayerScreenState
     LutService.defaultIntensity,
   );
   MethodChannel? _channel;
+  PlaybackSession? _session;
   Timer? _timer;
   String _status = 'Preparing';
   String? _error;
@@ -47,7 +50,6 @@ class _NativeSinglePlayerScreenState
   Duration _duration = Duration.zero;
   bool _playing = false;
   bool _controlsVisible = true;
-  int _lastSavedMs = 0;
   StreamWatchdog? _watchdog;
   Timer? _watchdogTimer;
   Timer? _reconnectTimer;
@@ -63,10 +65,16 @@ class _NativeSinglePlayerScreenState
   void _onPlatformViewCreated(int id) {
     final channel = MethodChannel('loopdrift/crossfade_$id');
     _channel = channel;
+    _session = PlaybackSession(
+      backend: NativeSingleBackend(channel),
+      store:
+          widget.positionStore ??
+          LibraryPositionStore(ref.read(libraryRepositoryProvider)),
+    );
     channel.setMethodCallHandler(_handle);
     _timer = Timer.periodic(const Duration(seconds: 1), (_) => _poll(channel));
     unawaited(_restoreLut());
-    unawaited(_start(channel));
+    unawaited(_start());
   }
 
   Future<void> _restoreLut() async {
@@ -120,29 +128,18 @@ class _NativeSinglePlayerScreenState
     }
   }
 
-  Future<void> _start(MethodChannel channel) async {
-    final clip = widget.clip;
-    final store = widget.positionStore;
-    var startMs = 0;
-    if (store != null && clip.savePosition && !clip.isLive) {
-      final saved = await store.positionFor(clip.key);
-      final decision = ResumePolicy.decide(
-        positionMs: saved?.positionMs ?? 0,
-        durationMs: saved?.durationMs ?? 0,
-        isLive: clip.isLive,
-        firstPlay: true,
-      );
-      if (decision == ResumeDecision.resume) {
-        startMs = saved?.positionMs ?? 0;
-      }
-    }
-    _position = Duration(milliseconds: startMs);
-    _lastSavedMs = startMs;
+  Future<void> _start() async {
     if (_isStream) {
       _startWatchdog();
       unawaited(_detectLive());
     }
-    await _prepare(channel, startMs);
+    final session = _session;
+    if (session == null) return;
+    await session.start(
+      clips: [widget.clip],
+      mode: QueueMode.sequential,
+      firstClipId: widget.clip.key,
+    );
     await _applyLut();
   }
 
@@ -156,18 +153,6 @@ class _NativeSinglePlayerScreenState
     );
     if (!mounted) return;
     setState(() => _probeLive = live);
-  }
-
-  Future<void> _prepare(MethodChannel channel, int startMs) {
-    final clip = widget.clip;
-    return channel.invokeMethod('prepare', {
-      'index': 0,
-      'uri': clip.locator,
-      'preferSoftware': false,
-      'startPositionMs': startMs,
-      'headers': clip.httpHeaders,
-      'mimeType': StreamLocator.mimeTypeFor(clip.locator),
-    });
   }
 
   void _startWatchdog() {
@@ -261,7 +246,7 @@ class _NativeSinglePlayerScreenState
     });
     _startWatchdog();
     try {
-      await _prepare(channel, 0);
+      await _session?.reconnectCurrent();
     } catch (error) {
       _handleStreamFailure('$error');
     }
@@ -291,26 +276,11 @@ class _NativeSinglePlayerScreenState
     }
   }
 
-  Future<void> _savePosition({bool force = false}) async {
-    final store = widget.positionStore;
-    final clip = widget.clip;
-    if (store == null || !clip.savePosition || clip.isLive) return;
-    final positionMs = _position.inMilliseconds;
-    if (!force && positionMs - _lastSavedMs < 5000) return;
-    _lastSavedMs = positionMs;
-    await store.savePosition(
-      clipKey: clip.key,
-      positionMs: positionMs,
-      durationMs: _duration.inMilliseconds,
-    );
-  }
-
   Future<void> _handle(MethodCall call) async {
     switch (call.method) {
       case 'ready':
         _clearStreamLoading();
         if (mounted) setState(() => _status = 'Playing');
-        await _channel?.invokeMethod('setRepeat', {'repeat': false});
       case 'position':
         final args = call.arguments as Map<Object?, Object?>?;
         final rawPosition = (args?['positionMs'] as num?)?.toInt() ?? 0;
@@ -332,7 +302,7 @@ class _NativeSinglePlayerScreenState
             }
           });
         }
-        unawaited(_savePosition());
+        unawaited(_session?.updatePosition(_position, duration: _duration));
         if (_isStream) {
           if (_position > Duration.zero) _onStreamProgress();
           _maybeDetectLive();
@@ -390,7 +360,7 @@ class _NativeSinglePlayerScreenState
     _watchdogTimer?.cancel();
     _reconnectTimer?.cancel();
     _liveTimer?.cancel();
-    unawaited(_savePosition(force: true));
+    unawaited(_session?.saveOnExit());
     final channel = _channel;
     if (channel != null) {
       channel.setMethodCallHandler(null);

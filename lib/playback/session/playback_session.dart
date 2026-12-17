@@ -68,12 +68,12 @@ abstract interface class PlaybackBackend {
 
 class PlaybackSession {
   PlaybackSession({
-    required this.backend,
+    this.backend,
     required this.store,
     QueueBuilder? queueBuilder,
   }) : _queueBuilder = queueBuilder ?? QueueBuilder();
 
-  final PlaybackBackend backend;
+  final PlaybackBackend? backend;
   final PlaybackPositionStore store;
   final QueueBuilder _queueBuilder;
 
@@ -87,12 +87,19 @@ class PlaybackSession {
   int _durationMs = 0;
   bool _currentSavesPosition = true;
   String? _currentKey;
+  List<String>? _previewQueue;
+  int? _previewIndex;
+  String? _previewKey;
 
   List<String> get queue => List.unmodifiable(_queue);
   int get currentIndex => _index;
   int get repeatCount => _repeatCount;
   Duration get position => _position;
   String? get currentClipKey => _currentKey;
+  PlaybackClip? get currentClip {
+    final key = _currentKey;
+    return key == null ? null : _clipForKey(key);
+  }
 
   Future<void> start({
     required List<PlaybackClip> clips,
@@ -116,24 +123,88 @@ class PlaybackSession {
     await _saveSnapshot();
   }
 
+  Future<void> startExternal({
+    required List<PlaybackClip> clips,
+    QueueMode mode = QueueMode.shuffle,
+    String? firstClipId,
+    int repeatCount = 1,
+  }) async {
+    _clips = List.unmodifiable(clips);
+    _mode = mode;
+    _repeatCount = repeatCount;
+    _queue = _queueBuilder.build(
+      clips: [
+        for (final clip in _clips)
+          QueueClip(id: clip.key, relativePath: clip.relativePath),
+      ],
+      mode: mode,
+      firstClipId: firstClipId,
+    );
+    _previewQueue = null;
+    _previewIndex = null;
+    _previewKey = null;
+    if (_queue.isEmpty) return;
+    _index = 0;
+    _currentKey = _queue[0];
+    final clip = _clipForKey(_currentKey!);
+    final resume = await _resumeFor(clip);
+    _currentSavesPosition = clip.savePosition && !clip.isLive;
+    _position = Duration(milliseconds: resume.startMs);
+    _lastSavedMs = resume.startMs;
+    _durationMs = resume.durationMs;
+    await _saveSnapshot();
+  }
+
+  Future<int> startPositionFor(PlaybackClip clip) async {
+    return (await _resumeFor(clip)).startMs;
+  }
+
+  PlaybackClip? peekNextClip({bool allowRefill = true}) {
+    if (_queue.isEmpty) return null;
+    if (_previewKey != null) return _clipForKey(_previewKey!);
+    if (_index + 1 < _queue.length) {
+      return _setPreview(_queue, _index + 1);
+    }
+    if (!allowRefill) return null;
+    final nextQueue = _refillQueue();
+    if (nextQueue.isEmpty) return null;
+    return _setPreview(nextQueue, 0);
+  }
+
+  Future<void> advanceExternal({
+    required int positionMs,
+    int? durationMs,
+    bool allowRefill = true,
+  }) async {
+    if (_queue.isEmpty) return;
+    await _savePosition(force: true);
+    if (_previewKey == null && peekNextClip(allowRefill: allowRefill) == null) {
+      return;
+    }
+    final queue = _previewQueue ?? _queue;
+    final index = _previewIndex ?? (_index + 1);
+    final key = _previewKey!;
+    _queue = queue;
+    _index = index;
+    _currentKey = key;
+    _previewQueue = null;
+    _previewIndex = null;
+    _previewKey = null;
+    final clip = _clipForKey(key);
+    _currentSavesPosition = clip.savePosition && !clip.isLive;
+    _position = Duration(milliseconds: positionMs);
+    _lastSavedMs = positionMs;
+    _durationMs = durationMs ?? 0;
+    await _saveSnapshot();
+  }
+
   Future<void> next() async {
     if (_queue.isEmpty) return;
     await _savePosition(force: true);
+    clearPreview();
 
     if (_index + 1 >= _queue.length) {
-      final lastPlayed = _currentKey;
-      final recent = _queue
-          .sublist(_queue.length > 20 ? _queue.length - 20 : 0)
-          .toSet();
-      _queue = _queueBuilder.build(
-        clips: [
-          for (final clip in _clips)
-            QueueClip(id: clip.key, relativePath: clip.relativePath),
-        ],
-        mode: _mode,
-        lastPlayedClipId: lastPlayed,
-        recentClipIds: recent,
-      );
+      _queue = _refillQueue();
       _index = 0;
     } else {
       _index++;
@@ -144,14 +215,21 @@ class PlaybackSession {
     await _saveSnapshot();
   }
 
+  void clearPreview() {
+    _previewQueue = null;
+    _previewIndex = null;
+    _previewKey = null;
+  }
+
   Future<void> previous() async {
     if (_queue.isEmpty) return;
     if (_position >= const Duration(seconds: 3)) {
-      await backend.seek(0);
+      await backend?.seek(0);
       _position = Duration.zero;
       _lastSavedMs = 0;
       return;
     }
+    clearPreview();
     _index = _index > 0 ? _index - 1 : _queue.length - 1;
     _currentKey = _queue[_index];
     await _playCurrent();
@@ -161,7 +239,7 @@ class PlaybackSession {
   Future<void> setRepeat(int count) async {
     final loopFile = RepeatController.mpvLoopFile(count);
     _repeatCount = count;
-    await backend.setLoopFile(loopFile);
+    await backend?.setLoopFile(loopFile);
   }
 
   Future<void> updatePosition(Duration position, {Duration? duration}) async {
@@ -181,7 +259,7 @@ class PlaybackSession {
   Future<void> saveOnExit() async {
     await _savePosition(force: true);
     await _saveSnapshot();
-    await backend.stop();
+    await backend?.stop();
   }
 
   Future<void> reconnectCurrent() async {
@@ -191,9 +269,27 @@ class PlaybackSession {
   Future<void> _playCurrent() async {
     final key = _currentKey;
     if (key == null) return;
-    final clip = _clips.firstWhere((clip) => clip.key == key);
+    final clip = _clipForKey(key);
     _currentSavesPosition = clip.savePosition && !clip.isLive;
-    final saved = await store.positionFor(key);
+    final resume = await _resumeFor(clip);
+    _position = Duration(milliseconds: resume.startMs);
+    _lastSavedMs = resume.startMs;
+    _durationMs = resume.durationMs;
+
+    await backend?.load(
+      clip,
+      startPositionMs: resume.startMs,
+      loopFile: RepeatController.mpvLoopFile(_repeatCount),
+    );
+    await backend?.play();
+  }
+
+  PlaybackClip _clipForKey(String key) {
+    return _clips.firstWhere((clip) => clip.key == key);
+  }
+
+  Future<({int startMs, int durationMs})> _resumeFor(PlaybackClip clip) async {
+    final saved = await store.positionFor(clip.key);
     final decision = ResumePolicy.decide(
       positionMs: saved?.positionMs ?? 0,
       durationMs: saved?.durationMs ?? 0,
@@ -203,16 +299,31 @@ class PlaybackSession {
     final startMs = decision == ResumeDecision.resume
         ? (saved?.positionMs ?? 0)
         : 0;
-    _position = Duration(milliseconds: startMs);
-    _lastSavedMs = startMs;
-    _durationMs = saved?.durationMs ?? 0;
+    return (startMs: startMs, durationMs: saved?.durationMs ?? 0);
+  }
 
-    await backend.load(
-      clip,
-      startPositionMs: startMs,
-      loopFile: RepeatController.mpvLoopFile(_repeatCount),
+  List<String> _refillQueue() {
+    final lastPlayed = _currentKey;
+    final recent = _queue
+        .sublist(_queue.length > 20 ? _queue.length - 20 : 0)
+        .toSet();
+    return _queueBuilder.build(
+      clips: [
+        for (final clip in _clips)
+          QueueClip(id: clip.key, relativePath: clip.relativePath),
+      ],
+      mode: _mode,
+      lastPlayedClipId: lastPlayed,
+      recentClipIds: recent,
     );
-    await backend.play();
+  }
+
+  PlaybackClip? _setPreview(List<String> queue, int index) {
+    if (index < 0 || index >= queue.length) return null;
+    _previewQueue = queue;
+    _previewIndex = index;
+    _previewKey = queue[index];
+    return _clipForKey(_previewKey!);
   }
 
   Future<void> _savePosition({bool force = false}) async {

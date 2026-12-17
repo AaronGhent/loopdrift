@@ -1,6 +1,6 @@
 # Acceptance Report
 
-Updated 2026-12-16. Results below are only from recorded runs on the named devices and hosts. Features without a recorded run are listed as unverified. Local debug-signed builds are the current release artifacts; production signing and store delivery are deferred.
+Updated 2026-12-17. Results below are only from recorded runs on the named devices and hosts. Features without a recorded run are listed as unverified. Local debug-signed builds are the current release artifacts; production signing and store delivery are deferred.
 
 ## Devices and hosts used
 
@@ -8,7 +8,7 @@ Updated 2026-12-16. Results below are only from recorded runs on the named devic
 - **Motorola moto g85 5G**: Android 16 (API 36), arm64-v8a, 1080x2400; connected over wireless adb on 2026-12-15 and later went offline after the recorded runs.
 - **Linux host**: Flutter 3.50.3, system clang, libmpv 0.37, FFmpeg 8.0.1, Samba container (`dperson/samba` 4.12), MediaMTX 1.22.1.
 - **Windows 11 host**: RTX 3070, 1920x1080 display, Flutter 3.50.3, Visual Studio Build Tools 2022 17.14.47 with VCTools. `flutter build windows --debug` passed (`loopdrift.exe`); `integration_test/desktop_hdr_window_test.dart` passed in the interactive session (mpv window opened beside the app, closed, and returned/saved the position); `volume_discovery_test.dart` passed.
-- **Mac host**: macOS 15.7.3, Xcode 26.0.1, Flutter 3.50.3, CocoaPods 1.16.2 (user GEM_HOME wrapper). `flutter build macos --debug` passed (`loopdrift.app`); `volume_discovery_test.dart` passed. iOS simulator build passed (`Runner.app`); app launched on iPad Pro 11-inch (M4) iOS 18.1 simulator and opened `LongShare.mp4` through `simctl openurl` in the player screen.
+- **Mac host**: macOS 15.7.3, Xcode 26.0.1, Flutter 3.50.3, CocoaPods user install (`GEM_HOME` wrapper). `flutter build macos --debug` passed (`loopdrift.app`); `volume_discovery_test.dart` passed. iOS simulator build passed (`Runner.app`); app launched on iPad Pro 11-inch (M4) iOS 18.1 simulator and opened `LongShare.mp4` through `simctl openurl` in the player screen.
 
 ## Results by area
 
@@ -31,16 +31,20 @@ Updated 2026-12-16. Results below are only from recorded runs on the named devic
 | Broadcast relay | Linux host, moto g85 | Linux: RTMP to MediaMTX live after 4131 ms, 0 drops, 23.25 fps, 839.7 kbps; SRT live after 2162 ms, 0 drops, 14.2 fps, 465 kbps, with Teal and Orange at 60%; both probed back as H.264. Android moto g85 via FFmpegKit MediaCodec: RTMP live, 1930 kbps, 56.7 fps, 0 drops, probed back as H.264 1920x1080. WK08K arm-v7a hardware encode closed early. Twitch/YouTube RTMPS and Android SRT/RTMPS unverified; private-network relay endpoint unverified. |
 | Program capture | Linux host | Opt-in x11grab spike streamed the app window to MediaMTX (live after 4256 ms, 1 drop, 22.11 fps). Captured center was dark `[23,25,25]`; media_kit video layer was not captured. Gate decision: relay mode only and program capture cut. Mobile capture unverified. |
 | iOS | iPad simulator, Mac host | iOS simulator build passed. App launched on iPad Pro 11-inch iOS 18.1 simulator; `simctl openurl` with `LongShare.mp4` opened the player screen. XCUITest `RunnerUITests.testFolderPickerAndBookmark` passed: Add folder → On My iPad → Loopdrift → Open imported a 1-clip source, the source persisted across app restart through security-scoped bookmark resume, and Play all opened `LongShare.mp4` in the player (56.1 s). Privacy manifest is bundled at `Runner.app/PrivacyInfo.xcprivacy`. Mobile capture remains unverified. |
-| Windows | Windows 11 host | `flutter build windows --debug` passed with Visual Studio Build Tools 2022. `desktop_hdr_window_test.dart` passed in the interactive session. App runtime and UI acceptance beyond that integration test remain unverified. |
+| Windows | Windows 11 host | `flutter build windows --debug` and `flutter build windows --release` passed with Visual Studio Build Tools 2022. All 185 unit/widget tests passed. `desktop_hdr_window_test.dart` passed in the interactive session. App runtime and UI acceptance beyond that integration test remain unverified. |
+| Alpha builds and tests | Linux host, Windows 11 host, Mac host | Linux debug and release builds and `mise run package:linux` passed. Android release APKs for arm64-v8a, armeabi-v7a and x86_64 passed `mise run package:android` with the debug signing key. Windows debug and release builds passed, 185 tests passed on Windows and Linux. macOS debug and iOS simulator debug builds passed on the Mac host. Linux `flutter analyze --no-pub --fatal-infos --fatal-warnings` and 185 tests passed. A temporary Linux integration check for the Space pause/resume shortcut passed and was deleted. Gitleaks scanned all local and old `origin/master` commits and found no leaks. Platform secret-store runtime calls and schema v1-to-v2 migration are unverified on devices. |
 | Diagnostics and log export | Linux host, projector | Runtime log buffer and redaction unit tests pass; projector `Export redacted log` wrote `/data/user/0/nz.aghent.loopdrift/files/loopdrift-diagnostics-1797328220801.txt` and showed the path. |
-| CI | None | `.gitea/workflows/ci.yml` added; not run because no Gitea runner is installed. |
+| CI | None | `.gitea/workflows/ci.yml` and `.github/workflows/ci.yml` added; the Gitea workflow has not run because no runner is installed. GitHub workflow status is checked after the first push. |
 
 ## Unverified claims
 
 - HDR output on any device.
 - Any 4K60 or HDR60 result (deferred by user decision).
 - iOS physical-device behavior (the iPad simulator is verified) and macOS runtime/UI behavior beyond the debug build and volume discovery test.
-- Windows runtime/UI acceptance beyond the debug build and desktop HDR window test.
+- Windows runtime/UI acceptance beyond the builds, tests and desktop HDR window test.
+- Platform Keychain, Credential Manager and libsecret runtime calls; their native code compiled in the platform builds.
+- Schema v1-to-v2 migration on an existing device database.
+- macOS runtime/UI acceptance.
 - Desktop HDR output, and keyboard/mouse acceptance.
 - Twitch/YouTube RTMPS broadcasts, and Android SRT/RTMPS broadcasts.
 - Program capture of crossfades on mobile or in the Linux capture environment.

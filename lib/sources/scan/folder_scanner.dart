@@ -27,37 +27,47 @@ class FolderScanner {
 
   Stream<ScannedVideo> scan(String rootPath) async* {
     final root = Directory(rootPath);
-    if (!await root.exists()) return;
+    if (!await root.exists()) {
+      throw FileSystemException('Source root does not exist', rootPath);
+    }
     yield* _walk(root, root.path);
   }
 
   Stream<ScannedVideo> _walk(Directory directory, String rootPath) async* {
-    await for (final entity in directory.list(followLinks: false)) {
-      if (entity is Directory) {
+    try {
+      await for (final entity in directory.list(followLinks: false)) {
+        if (entity is Directory) {
+          final name = p.basename(entity.path);
+          if (ScanFilter.isSystemDirectory(name)) continue;
+          yield* _walk(entity, rootPath);
+          continue;
+        }
+        if (entity is! File) continue;
+
         final name = p.basename(entity.path);
-        if (ScanFilter.isSystemDirectory(name)) continue;
-        yield* _walk(entity, rootPath);
-        continue;
+        if (!ScanFilter.isVideoFile(name)) continue;
+
+        try {
+          final stat = await entity.stat();
+          final relative = p
+              .split(p.relative(entity.path, from: rootPath))
+              .join('/');
+          final parent = p.posix.dirname(relative);
+
+          yield ScannedVideo(
+            absolutePath: entity.path,
+            relativePath: relative,
+            parentPath: parent == '.' ? '' : parent,
+            name: name,
+            sizeBytes: stat.size,
+            mtimeMs: stat.modified.millisecondsSinceEpoch,
+          );
+        } on FileSystemException {
+          continue;
+        }
       }
-      if (entity is! File) continue;
-
-      final name = p.basename(entity.path);
-      if (!ScanFilter.isVideoFile(name)) continue;
-
-      final stat = await entity.stat();
-      final relative = p
-          .split(p.relative(entity.path, from: rootPath))
-          .join('/');
-      final parent = p.posix.dirname(relative);
-
-      yield ScannedVideo(
-        absolutePath: entity.path,
-        relativePath: relative,
-        parentPath: parent == '.' ? '' : parent,
-        name: name,
-        sizeBytes: stat.size,
-        mtimeMs: stat.modified.millisecondsSinceEpoch,
-      );
+    } on FileSystemException {
+      return;
     }
   }
 }

@@ -34,6 +34,10 @@ class SafImporter {
     final token = DateTime.now().millisecondsSinceEpoch;
     final batch = <ClipDraft>[];
     var imported = 0;
+    final existingByKey = {
+      for (final clip in await repository.clipsForSource(sourceId))
+        clip.key: clip,
+    };
 
     Future<void> flush() async {
       await repository.upsertClips(
@@ -45,24 +49,30 @@ class SafImporter {
     }
 
     for (final file in files) {
-      final probe = await probeService.probe(file.uri);
+      final key = 'saf:$sourceId/${file.relativePath}';
+      final existingClip = existingByKey[key];
+      final unchanged =
+          existingClip != null &&
+          existingClip.sizeBytes == file.sizeBytes &&
+          existingClip.mtimeMs == file.mtimeMs;
+      final probe = unchanged ? null : await probeService.probe(file.uri);
       batch.add(
         ClipDraft(
-          key: 'saf:$sourceId/${file.relativePath}',
+          key: key,
           relPath: file.relativePath,
           parentPath: file.parentPath,
           name: file.name,
           locator: file.uri,
           sizeBytes: file.sizeBytes,
           mtimeMs: file.mtimeMs,
-          width: probe?.width ?? 0,
-          height: probe?.height ?? 0,
+          width: probe?.width,
+          height: probe?.height,
           videoCodec: probe?.codec,
           bitDepth: probe?.bitDepth,
           transfer: probe?.transfer.name,
           primaries: probe?.primaries.name,
           frameRate: probe?.frameRate,
-          isHdr: probe?.isHdr ?? false,
+          isHdr: probe?.isHdr,
         ),
       );
       imported++;
@@ -70,7 +80,11 @@ class SafImporter {
     }
     if (batch.isNotEmpty) await flush();
 
-    await repository.deleteStaleClips(sourceId: sourceId, scanToken: token);
+    final existing = await repository.sourceById(sourceId);
+    final hadClips = (existing?.clipCount ?? 0) > 0;
+    if (!(imported == 0 && hadClips)) {
+      await repository.deleteStaleClips(sourceId: sourceId, scanToken: token);
+    }
     await repository.finishScan(sourceId: sourceId, scanToken: token);
     return imported;
   }

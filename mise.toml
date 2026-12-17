@@ -48,7 +48,7 @@ run = "bash tool/tasks-status.sh"
 
 [tasks."build:linux"]
 description = "Build the Linux debug bundle with the system clang toolchain."
-run = "env PATH=/usr/bin:/usr/local/bin:$PATH CC=/usr/bin/clang CXX=/usr/bin/clang++ flutter build linux --debug"
+run = "env PATH=/usr/bin:/usr/local/bin:$PATH CC=clang CXX=clang++ flutter build linux --debug"
 
 [tasks."deploy:android"]
 description = "Build a debug-signed release APK and install it on the connected Android TV."

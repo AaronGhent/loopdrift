@@ -6,7 +6,18 @@ class Redactor {
       r'(password|passphrase|token|secret|stream[_-]?key|api[_-]?key)\s*[:=]\s*[^\s,;]+',
       caseSensitive: false,
     ),
-    RegExp(r'(rtmp[s]?|srt|https?)://[^/\s@]+:[^/\s@]+@', caseSensitive: false),
+    RegExp(
+      r'([?&](?:key|stream|streamid|passphrase|password|token|secret|api[_-]?key|auth)=)[^&\s]+',
+      caseSensitive: false,
+    ),
+    RegExp(
+      r'((?:proxy-)?authorization|cookie)\s*[:=]\s*[^\r\n]+',
+      caseSensitive: false,
+    ),
+    RegExp(
+      r'(rtmp[s]?|rtsp|srt|smb|https?)://[^/\s@]+:[^/\s@]+@',
+      caseSensitive: false,
+    ),
     RegExp(r'(streamid=)[^&\s]+', caseSensitive: false),
   ];
 

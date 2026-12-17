@@ -16,9 +16,10 @@ class SecretStore {
     try {
       await _channel.invokeMethod<void>('write', {'key': key, 'value': value});
     } on MissingPluginException {
-      final values = await _readFallback();
-      values[key] = value;
-      await _writeFallback(values);
+      await _writeFallbackSecret(key, value);
+    } on PlatformException {
+      if (Platform.isAndroid) rethrow;
+      await _writeFallbackSecret(key, value);
     }
   }
 
@@ -26,8 +27,10 @@ class SecretStore {
     try {
       return await _channel.invokeMethod<String>('read', {'key': key});
     } on MissingPluginException {
-      final values = await _readFallback();
-      return values[key];
+      return _readFallbackSecret(key);
+    } on PlatformException {
+      if (Platform.isAndroid) rethrow;
+      return _readFallbackSecret(key);
     }
   }
 
@@ -35,10 +38,28 @@ class SecretStore {
     try {
       await _channel.invokeMethod<void>('delete', {'key': key});
     } on MissingPluginException {
-      final values = await _readFallback();
-      values.remove(key);
-      await _writeFallback(values);
+      await _deleteFallbackSecret(key);
+    } on PlatformException {
+      if (Platform.isAndroid) rethrow;
+      await _deleteFallbackSecret(key);
     }
+  }
+
+  Future<void> _writeFallbackSecret(String key, String value) async {
+    final values = await _readFallback();
+    values[key] = value;
+    await _writeFallback(values);
+  }
+
+  Future<String?> _readFallbackSecret(String key) async {
+    final values = await _readFallback();
+    return values[key];
+  }
+
+  Future<void> _deleteFallbackSecret(String key) async {
+    final values = await _readFallback();
+    values.remove(key);
+    await _writeFallback(values);
   }
 
   Future<Map<String, String>> _readFallback() async {

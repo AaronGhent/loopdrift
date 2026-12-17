@@ -35,27 +35,41 @@ class ScanCoordinator {
     final token = scanToken ?? DateTime.now().millisecondsSinceEpoch;
     final batch = <ClipDraft>[];
     var videosFound = 0;
+    final existing = await repository.sourceById(sourceId);
+    final hadClips = (existing?.clipCount ?? 0) > 0;
+    final existingByKey = {
+      for (final clip in await repository.clipsForSource(sourceId))
+        clip.key: clip,
+    };
 
     await for (final video in scanner.scan(rootPath)) {
       videosFound++;
-      final probe = await probeService?.probe(video.absolutePath);
+      final key = 'source:$sourceId/${video.relativePath}';
+      final existingClip = existingByKey[key];
+      final unchanged =
+          existingClip != null &&
+          existingClip.sizeBytes == video.sizeBytes &&
+          existingClip.mtimeMs == video.mtimeMs;
+      final probe = unchanged
+          ? null
+          : await probeService?.probe(video.absolutePath);
       batch.add(
         ClipDraft(
-          key: 'source:$sourceId/${video.relativePath}',
+          key: key,
           relPath: video.relativePath,
           parentPath: video.parentPath,
           name: video.name,
           locator: video.absolutePath,
           sizeBytes: video.sizeBytes,
           mtimeMs: video.mtimeMs,
-          width: probe?.width ?? 0,
-          height: probe?.height ?? 0,
+          width: probe?.width,
+          height: probe?.height,
           videoCodec: probe?.codec,
           bitDepth: probe?.bitDepth,
           transfer: probe?.transfer.name,
           primaries: probe?.primaries.name,
           frameRate: probe?.frameRate,
-          isHdr: probe?.isHdr ?? false,
+          isHdr: probe?.isHdr,
         ),
       );
       if (batch.length >= batchSize) {
@@ -76,10 +90,12 @@ class ScanCoordinator {
       );
     }
 
-    final staleRemoved = await repository.deleteStaleClips(
-      sourceId: sourceId,
-      scanToken: token,
-    );
+    final staleRemoved = videosFound == 0 && hadClips
+        ? 0
+        : await repository.deleteStaleClips(
+            sourceId: sourceId,
+            scanToken: token,
+          );
     await repository.finishScan(sourceId: sourceId, scanToken: token);
 
     return ScanResult(

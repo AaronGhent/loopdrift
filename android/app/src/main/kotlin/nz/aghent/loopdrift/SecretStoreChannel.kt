@@ -74,25 +74,39 @@ class SecretStoreChannel(
             cipher.iv.size,
             encrypted.size,
         )
-        prefs.edit()
-            .putString(key, Base64.encodeToString(payload, Base64.NO_WRAP))
-            .apply()
+        if (!prefs.edit()
+                .putString(key, Base64.encodeToString(payload, Base64.NO_WRAP))
+                .commit()
+        ) {
+            throw IllegalStateException("Cannot persist secret")
+        }
     }
 
     private fun read(call: MethodCall): String? {
         val key = stringArg(call, "key")
         val stored = prefs.getString(key, null) ?: return null
-        val payload = Base64.decode(stored, Base64.NO_WRAP)
-        if (payload.size <= 12) return null
-        val iv = payload.copyOfRange(0, 12)
-        val encrypted = payload.copyOfRange(12, payload.size)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, iv))
-        return String(cipher.doFinal(encrypted), Charsets.UTF_8)
+        return try {
+            val payload = Base64.decode(stored, Base64.NO_WRAP)
+            if (payload.size <= 12) return null
+            val iv = payload.copyOfRange(0, 12)
+            val encrypted = payload.copyOfRange(12, payload.size)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(
+                Cipher.DECRYPT_MODE,
+                secretKey(),
+                GCMParameterSpec(128, iv),
+            )
+            String(cipher.doFinal(encrypted), Charsets.UTF_8)
+        } catch (_: Exception) {
+            prefs.edit().remove(key).commit()
+            null
+        }
     }
 
     private fun delete(call: MethodCall) {
-        prefs.edit().remove(stringArg(call, "key")).apply()
+        if (!prefs.edit().remove(stringArg(call, "key")).commit()) {
+            throw IllegalStateException("Cannot delete secret")
+        }
     }
 
     private fun stringArg(call: MethodCall, name: String): String {
@@ -100,6 +114,7 @@ class SecretStoreChannel(
             ?: throw IllegalArgumentException("Missing $name")
     }
 
+    @Synchronized
     private fun secretKey(): SecretKey {
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         val existing = keyStore.getEntry(

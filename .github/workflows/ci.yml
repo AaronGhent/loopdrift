@@ -17,7 +17,7 @@ jobs:
       - name: Linux build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libmpv-dev libgtk-3-dev clang cmake ninja-build pkg-config
+          sudo apt-get install -y libmpv-dev libgtk-3-dev libsecret-1-dev clang cmake ninja-build pkg-config
       - name: Quality gates
         run: mise run check
       - name: Task checklist

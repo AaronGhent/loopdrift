@@ -126,6 +126,8 @@ class SmbImporter {
     final token = DateTime.now().millisecondsSinceEpoch;
     final batch = <ClipDraft>[];
     var count = 0;
+    final existing = await repository.sourceById(id);
+    final hadClips = (existing?.clipCount ?? 0) > 0;
 
     Future<void> flush() async {
       await repository.upsertClips(
@@ -168,7 +170,9 @@ class SmbImporter {
       }
     }
     if (batch.isNotEmpty) await flush();
-    await repository.deleteStaleClips(sourceId: id, scanToken: token);
+    if (!(count == 0 && hadClips)) {
+      await repository.deleteStaleClips(sourceId: id, scanToken: token);
+    }
     await repository.finishScan(sourceId: id, scanToken: token);
     return count;
   }

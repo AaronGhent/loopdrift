@@ -2,10 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:ffmpeg_kit_flutter_new_min/ffmpeg_kit.dart';
-import 'package:ffmpeg_kit_flutter_new_min/ffmpeg_session.dart';
-import 'package:ffmpeg_kit_flutter_new_min/return_code.dart';
-import 'package:ffmpeg_kit_flutter_new_min/statistics.dart';
+import 'package:ffmpeg_kit_flutter_new_full/ffmpeg_kit.dart';
+import 'package:ffmpeg_kit_flutter_new_full/ffmpeg_session.dart';
+import 'package:ffmpeg_kit_flutter_new_full/return_code.dart';
+import 'package:ffmpeg_kit_flutter_new_full/statistics.dart';
 
 import '../core/logging/redactor.dart';
 import 'broadcast_command_builder.dart';
@@ -230,7 +230,8 @@ class BroadcastService {
       );
     } catch (error) {
       _starting = false;
-      _handleFailure(runId, 'Cannot start ffmpeg: $error');
+      final message = error is ProcessException ? error.message : '$error';
+      _handleFailure(runId, 'Cannot start ffmpeg: $message');
       return;
     }
     if (runId != _runId || _userStopped) {
@@ -248,7 +249,7 @@ class BroadcastService {
         .transform(const LineSplitter())
         .listen((line) {
           if (line.trim().isEmpty) return;
-          _stderrLines.add(Redactor.redact(line.trim()));
+          _stderrLines.add(_redactMessage(line.trim()));
           if (_stderrLines.length > 8) _stderrLines.removeAt(0);
         });
     final exitFuture = process.exitCode;
@@ -297,7 +298,7 @@ class BroadcastService {
         (log) {
           final message = log.getMessage();
           if (message.trim().isEmpty) return;
-          _stderrLines.add(Redactor.redact(message.trim()));
+          _stderrLines.add(_redactMessage(message.trim()));
           if (_stderrLines.length > 8) _stderrLines.removeAt(0);
         },
         (statistics) => _onKitStatistics(runId, statistics),
@@ -391,19 +392,7 @@ class BroadcastService {
 
   void _handleFailure(int runId, String message) {
     if (runId != _runId) return;
-    var redacted = message;
-    final destination = _destination;
-    if (destination != null && destination.isNotEmpty) {
-      redacted = redacted.replaceAll(
-        destination,
-        BroadcastDestination.redact(destination),
-      );
-    }
-    final streamKey = _streamKey;
-    if (streamKey != null && streamKey.isNotEmpty) {
-      redacted = redacted.replaceAll(streamKey, '***');
-    }
-    redacted = Redactor.redact(redacted);
+    final redacted = _redactMessage(message);
     final state = _controller.failed(redacted);
     _emit();
     if (state == BroadcastState.reconnecting) {
@@ -412,6 +401,41 @@ class BroadcastService {
         unawaited(_retryAfter(runId, delay));
       }
     }
+  }
+
+  String _redactMessage(String message) {
+    var redacted = message;
+    final destination = _destination;
+    if (destination != null && destination.isNotEmpty) {
+      redacted = redacted.replaceAll(
+        destination,
+        _maskDestination(destination),
+      );
+    }
+    final streamKey = _streamKey;
+    if (streamKey != null && streamKey.isNotEmpty) {
+      redacted = redacted.replaceAll(streamKey, '***');
+    }
+    return Redactor.redact(redacted);
+  }
+
+  String _maskDestination(String destination) {
+    final uri = Uri.tryParse(destination.trim());
+    if (uri == null) return '***';
+    final query = <String, String>{
+      for (final key in uri.queryParameters.keys) key: '***',
+    };
+    final segments = uri.pathSegments
+        .where((segment) => segment.isNotEmpty)
+        .map((_) => '***')
+        .join('/');
+    return uri
+        .replace(
+          userInfo: uri.userInfo.isEmpty ? '' : '***',
+          path: segments.isEmpty ? '' : '/$segments',
+          queryParameters: query.isEmpty ? null : query,
+        )
+        .toString();
   }
 
   Future<void> _retryAfter(int runId, Duration delay) async {

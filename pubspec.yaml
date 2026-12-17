@@ -48,7 +48,7 @@ dependencies:
   media_kit_libs_video: ^1.0.7
   material_ui: ^1.13.0
   dart_smb2: ^0.5.3
-  ffmpeg_kit_flutter_new_min: ^4.0.0
+  ffmpeg_kit_flutter_new_full: ^4.0.0
 
 dev_dependencies:
   flutter_test:

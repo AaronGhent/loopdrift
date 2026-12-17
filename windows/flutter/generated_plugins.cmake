@@ -3,7 +3,7 @@
 #
 
 list(APPEND FLUTTER_PLUGIN_LIST
-  ffmpeg_kit_flutter_new_min
+  ffmpeg_kit_flutter_new_full
   file_selector_windows
   media_kit_libs_windows_video
   screen_retriever_windows

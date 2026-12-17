@@ -16,7 +16,7 @@ wakelock_plus, package_info_plus, package_info_plus_platform_interface, dart_smb
 dart_smb2 is Copyright (c) 2026 Alessandro Di Ronza.
 
 LGPL-3.0 package:
-ffmpeg_kit_flutter_new_min 4.0.0 (FFmpegKit Flutter plugin fork, LGPL-3.0). It bundles FFmpeg 8.1.3 core built with LGPL terms and no GPL codecs (no x264, x265, xvidcore, or vid.stab) for Android, iOS, macOS, Windows, and Linux. FFmpeg is licensed under LGPL-2.1+ in this configuration; the bundled native libraries keep their own notices, which are shipped alongside each platform artifact by the plugin releases and must be included with any distribution.
+ffmpeg_kit_flutter_new_full 4.0.0 (FFmpegKit Flutter plugin fork, LGPL-3.0). It bundles FFmpeg 8.1.3 core built with LGPL terms and no GPL codecs (no x264, x265, xvidcore, or vid.stab) for Android, iOS, macOS, Windows, and Linux. FFmpeg is licensed under LGPL-2.1+ in this configuration; the bundled native libraries keep their own notices, which are shipped alongside each platform artifact by the plugin releases and must be included with any distribution.
 
 Android media components:
 AndroidX Media3 (Apache-2.0), including media3-exoplayer, media3-exoplayer-hls, and media3-exoplayer-dash.

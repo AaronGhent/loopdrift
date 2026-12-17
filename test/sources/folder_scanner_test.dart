@@ -40,12 +40,11 @@ void main() {
     );
   });
 
-  test('returns no videos for a missing root', () async {
-    final videos = await const FolderScanner()
-        .scan(p.join(root.path, 'missing'))
-        .toList();
-
-    expect(videos, isEmpty);
+  test('throws for a missing root', () async {
+    await expectLater(
+      const FolderScanner().scan(p.join(root.path, 'missing')).toList(),
+      throwsA(isA<FileSystemException>()),
+    );
   });
 
   test('walks a 10k file tree', () async {

@@ -21,7 +21,7 @@ void registerNativeLicenses() {
       'under the Apache License 2.0. See NOTICE for the source references.',
     );
     yield const LicenseEntryWithLineBreaks(
-      ['FFmpegKit Flutter plugin (ffmpeg_kit_flutter_new_min)'],
+      ['FFmpegKit Flutter plugin (ffmpeg_kit_flutter_new_full)'],
       'Licensed under the LGPL 3.0. The bundled FFmpeg build contains no GPL '
       'codecs.',
     );

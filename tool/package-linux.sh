@@ -4,7 +4,7 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 
-env PATH=/usr/bin:/usr/local/bin:"$PATH" CC=/usr/bin/clang CXX=/usr/bin/clang++ \
+env PATH=/usr/bin:/usr/local/bin:"$PATH" CC=clang CXX=clang++ \
   flutter build linux --release
 
 mkdir -p dist

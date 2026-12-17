@@ -15,9 +15,9 @@ Results come from recorded runs on the named hardware. Each claim and its eviden
 | Android TV (XGIMI WK08K, Android 14) | Verified on device | SDR playback, remote control, MediaStore and USB, streams, SMB, kiosk, LUTs |
 | Android phone (Motorola moto g85, Android 16) | Verified on device | Share sheet, touch controls, folder picker |
 | Linux | Verified on host | SDR playback, desktop HDR window open and return, streams, SMB, RTMP and SRT relay |
-| Windows 11 | Partly verified | Debug build and the desktop HDR window test |
-| iOS | Simulator only | iPad simulator; no physical device yet |
-| macOS | Builds only | Debug build; sandbox entitlements are not finished |
+| Windows 11 | Partly verified | Debug and release builds, unit tests, and the desktop HDR window test |
+| iOS | Simulator only | Simulator debug build; iPad simulator picker test; no physical device yet |
+| macOS | Builds only | Debug build; no runtime acceptance yet |
 
 Not verified on any device: HDR output, 4K60 playback, Twitch and YouTube RTMPS, Android SRT and RTMPS, and physical USB drives on Windows and macOS.
 
@@ -31,13 +31,13 @@ Loopdrift uses [mise](https://mise.jdx.dev/) to pin Flutter 3.50.3, Dart 3.14.3,
 
 Platform prerequisites:
 
-- Linux: `libmpv-dev`, `libgtk-3-dev`, `clang`, `cmake`, `ninja-build`, `pkg-config`. Run `flutter build linux --debug`.
+- Linux: `libmpv-dev`, `libgtk-3-dev`, `libsecret-1-dev`, `clang`, `cmake`, `ninja-build`, `pkg-config`. Run `flutter build linux --debug`.
 - Desktop playback needs an `mpv` executable on `PATH`. The HDR window and HDR probing start `mpv` as a separate process. Without it, clips are not classified as HDR and the HDR window does not open.
 - Android: Android SDK and NDK through Flutter. Run `mise run package:android`.
 - Windows: Visual Studio 2022 with the C++ workload.
 - macOS and iOS: Xcode and CocoaPods.
 
-Release builds use `android/key.properties` when it exists (see `android/app/build.gradle.kts`). Without it, they use the debug key. Only debug-signed builds have been produced so far.
+Release builds use `android/key.properties` when it exists (see `android/app/build.gradle.kts`). Without it, they use the debug key. The alpha artifacts are debug-signed; production signing and store delivery are deferred.
 
 ## Commands
 

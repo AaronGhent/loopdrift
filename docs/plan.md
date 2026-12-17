@@ -1,6 +1,6 @@
 # Loopdrift Implementation Plan
 
-> Repository note: this planning record came from the private working copy. The agent steering and skill files it mentions were removed from the repository. Task status is in `docs/tasks.md`.
+> Repository note: this planning record came from the private working copy. The agent steering and skill files and `mise.lock` it mentions were not carried into the public repository. Task status is in `docs/tasks.md`.
 
 ## Goal
 

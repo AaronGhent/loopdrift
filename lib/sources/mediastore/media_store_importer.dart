@@ -23,17 +23,28 @@ class MediaStoreImporter {
 
     final videos = await scanner.listVideos();
     final existing = await repository.sourceByKind('mediaStore');
+    final hadClips = (existing?.clipCount ?? 0) > 0;
     final sourceId =
         existing?.id ??
         await repository.addSource(kind: 'mediaStore', name: 'Device videos');
     final token = DateTime.now().millisecondsSinceEpoch;
+    final existingByKey = {
+      for (final clip in await repository.clipsForSource(sourceId))
+        clip.key: clip,
+    };
 
     final clips = <ClipDraft>[];
     for (final video in videos) {
-      final probe = await probeService.probe(video.uri);
+      final key = 'mediastore:${video.volumeName}:${video.id}';
+      final existingClip = existingByKey[key];
+      final unchanged =
+          existingClip != null &&
+          existingClip.sizeBytes == video.sizeBytes &&
+          existingClip.mtimeMs == video.dateModifiedMs;
+      final probe = unchanged ? null : await probeService.probe(video.uri);
       clips.add(
         ClipDraft(
-          key: 'mediastore:${video.volumeName}:${video.id}',
+          key: key,
           relPath: '${video.relativePath}${video.name}',
           parentPath: video.relativePath.replaceFirst(RegExp(r'/$'), ''),
           name: video.name,
@@ -41,14 +52,14 @@ class MediaStoreImporter {
           sizeBytes: video.sizeBytes,
           mtimeMs: video.dateModifiedMs,
           durationMs: video.durationMs,
-          width: probe?.width ?? video.width,
-          height: probe?.height ?? video.height,
+          width: unchanged ? null : (probe?.width ?? video.width),
+          height: unchanged ? null : (probe?.height ?? video.height),
           videoCodec: probe?.codec,
           bitDepth: probe?.bitDepth,
           transfer: probe?.transfer.name,
           primaries: probe?.primaries.name,
           frameRate: probe?.frameRate,
-          isHdr: probe?.isHdr ?? false,
+          isHdr: probe?.isHdr,
         ),
       );
     }
@@ -58,7 +69,9 @@ class MediaStoreImporter {
       clips: clips,
       scanToken: token,
     );
-    await repository.deleteStaleClips(sourceId: sourceId, scanToken: token);
+    if (!(videos.isEmpty && hadClips)) {
+      await repository.deleteStaleClips(sourceId: sourceId, scanToken: token);
+    }
     await repository.finishScan(sourceId: sourceId, scanToken: token);
     return videos.length;
   }

@@ -543,9 +543,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           playable.length >= 2 &&
           playable.every((clip) => !clip.isHdr && !clip.isLive),
     );
-    final ordered = engine == PlaybackEngine.nativeCrossfade
-        ? _nativeOrder(playable, start, mode)
-        : playable;
     switch (engine) {
       case PlaybackEngine.desktopHdrWindow:
         unawaited(_openDesktopHdrWindow(playable[start]));
@@ -576,19 +573,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           ),
         );
       case PlaybackEngine.nativeCrossfade:
-        unawaited(
-          _positionStore.saveQueueSnapshot(
-            clipKeys: [for (final clip in ordered) clip.key],
-            currentIndex: 0,
-            mode: mode,
-            repeatCount: repeatCount,
-          ),
-        );
         Navigator.of(context).push(
           MaterialPageRoute<void>(
             builder: (_) => NativeCrossfadeScreen(
-              clips: ordered,
-              initialIndex: mode == QueueMode.sequential ? start : 0,
+              clips: playable,
+              initialIndex: start,
               queueMode: mode,
               fadeDuration: Duration(milliseconds: _fadeMs),
               hold: const Duration(seconds: 9),
@@ -621,27 +610,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           ),
         );
     }
-  }
-
-  /// Play order for the native two-slot player. Sequential keeps the list
-  /// order from the chosen clip; shuffle modes use the same builder as
-  /// [PlaybackSession].
-  List<PlaybackClip> _nativeOrder(
-    List<PlaybackClip> playable,
-    int start,
-    QueueMode mode,
-  ) {
-    if (mode == QueueMode.sequential) return playable;
-    final keys = QueueBuilder().build(
-      clips: [
-        for (final clip in playable)
-          QueueClip(id: clip.key, relativePath: clip.relativePath),
-      ],
-      mode: mode,
-      firstClipId: playable[start].key,
-    );
-    final byKey = {for (final clip in playable) clip.key: clip};
-    return [for (final key in keys) byKey[key]!];
   }
 
   Future<void> _openDesktopHdrWindow(PlaybackClip clip) async {

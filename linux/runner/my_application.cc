@@ -1,6 +1,8 @@
 #include "my_application.h"
 
 #include <flutter_linux/flutter_linux.h>
+#include <libsecret/secret.h>
+#include <string.h>
 #ifdef GDK_WINDOWING_X11
 #include <gdk/gdkx.h>
 #endif
@@ -10,6 +12,7 @@
 struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
+  FlMethodChannel* secret_channel;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
@@ -18,6 +21,101 @@ G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
 static void first_frame_cb(MyApplication* self, FlView *view)
 {
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
+}
+
+
+static const SecretSchema* secret_store_schema() {
+  static const SecretSchema schema = {
+      "nz.aghent.loopdrift.secret_store",
+      SECRET_SCHEMA_NONE,
+      {{"key", SECRET_SCHEMA_ATTRIBUTE_STRING}},
+      0,
+      nullptr,
+      nullptr,
+      nullptr,
+      nullptr,
+      nullptr,
+      nullptr,
+      nullptr,
+  };
+  return &schema;
+}
+
+static const gchar* secret_arg_string(FlValue* args, const gchar* name) {
+  if (args == nullptr || fl_value_get_type(args) != FL_VALUE_TYPE_MAP) {
+    return nullptr;
+  }
+  FlValue* value = fl_value_lookup_string(args, name);
+  if (value == nullptr || fl_value_get_type(value) != FL_VALUE_TYPE_STRING) {
+    return nullptr;
+  }
+  return fl_value_get_string(value);
+}
+
+static void secret_respond_ok(FlMethodCall* call, FlValue* value) {
+  g_autoptr(FlValue) result = value;
+  fl_method_call_respond_success(call, result, nullptr);
+}
+
+static void secret_respond_error(FlMethodCall* call, const gchar* code,
+                                 const gchar* message) {
+  fl_method_call_respond_error(call, code, message, nullptr, nullptr);
+}
+
+static void secret_method_call_cb(FlMethodChannel* channel,
+                                  FlMethodCall* method_call,
+                                  gpointer user_data) {
+  const gchar* method = fl_method_call_get_name(method_call);
+  FlValue* args = fl_method_call_get_args(method_call);
+  const gchar* key = secret_arg_string(args, "key");
+  if (key == nullptr || key[0] == '\0') {
+    secret_respond_error(method_call, "secret_store_failed",
+                         "Secret key is empty");
+    return;
+  }
+  g_autoptr(GError) error = nullptr;
+  if (strcmp(method, "write") == 0) {
+    const gchar* value = secret_arg_string(args, "value");
+    if (value == nullptr) value = "";
+    if (!secret_password_store_sync(secret_store_schema(),
+                                    SECRET_COLLECTION_DEFAULT, "Loopdrift",
+                                    value, nullptr, &error, "key", key,
+                                    nullptr)) {
+      secret_respond_error(method_call, "secret_store_unavailable",
+                           error != nullptr ? error->message
+                                            : "Cannot store secret");
+      return;
+    }
+    secret_respond_ok(method_call, fl_value_new_null());
+    return;
+  }
+  if (strcmp(method, "read") == 0) {
+    gchar* password = secret_password_lookup_sync(
+        secret_store_schema(), nullptr, &error, "key", key, nullptr);
+    if (error != nullptr) {
+      secret_respond_error(method_call, "secret_store_unavailable",
+                           error->message);
+      return;
+    }
+    FlValue* value = password != nullptr
+                         ? fl_value_new_string(password)
+                         : fl_value_new_null();
+    secret_password_free(password);
+    secret_respond_ok(method_call, value);
+    return;
+  }
+  if (strcmp(method, "delete") == 0) {
+    if (!secret_password_clear_sync(secret_store_schema(), nullptr, &error,
+                                    "key", key, nullptr)) {
+      secret_respond_error(method_call, "secret_store_unavailable",
+                           error != nullptr ? error->message
+                                            : "Cannot delete secret");
+      return;
+    }
+    secret_respond_ok(method_call, fl_value_new_null());
+    return;
+  }
+  fl_method_call_respond_not_implemented(method_call, nullptr);
 }
 
 // Implements GApplication::activate.
@@ -73,6 +171,15 @@ static void my_application_activate(GApplication* application) {
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
 
+  FlEngine* engine = fl_view_get_engine(view);
+  FlMethodChannel* secret_channel = fl_method_channel_new(
+      fl_engine_get_binary_messenger(engine),
+      "nz.aghent.loopdrift/secret_store",
+      FL_METHOD_CODEC(fl_standard_method_codec_new()));
+  fl_method_channel_set_method_call_handler(
+      secret_channel, secret_method_call_cb, nullptr, nullptr);
+  self->secret_channel = secret_channel;
+
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
 
@@ -117,6 +224,7 @@ static void my_application_shutdown(GApplication* application) {
 static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
+  g_clear_object(&self->secret_channel);
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
 }
 
